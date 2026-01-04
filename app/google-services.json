@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "455577295362",
+    "project_id": "belora-rs",
+    "storage_bucket": "belora-rs.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:455577295362:android:0db18e49aba4464030a51b",
+        "android_client_info": {
+          "package_name": "com.rs.campusconnect"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCTydLyjKLJrWmZ49Mq81pFqDalHEijzw4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
