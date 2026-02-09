@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Belora</string>
+    <string-array name="sort_options">
+        <item>Newest first</item>
+        <item>Oldest first</item>
+        <item>Location A–Z</item>
+    </string-array>
+</resources>
