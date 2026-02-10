@@ -25,28 +25,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -240,36 +231,10 @@ private fun ChatRequestsScreen(onBack: () -> Unit) {
 					}
 				} else {
 					items(requests, key = { it.id }) { req ->
-						val dismissState = rememberSwipeToDismissBoxState(
-							confirmValueChange = { value ->
-								when (value) {
-									SwipeToDismissBoxValue.StartToEnd -> {
-										pendingDecision = PendingRequestDecision(req, RequestAction.ACCEPT)
-										false
-									}
-									SwipeToDismissBoxValue.EndToStart -> {
-										pendingDecision = PendingRequestDecision(req, RequestAction.REJECT)
-										false
-									}
-									else -> false
-								}
-							}
-						)
-
-						SwipeToDismissBox(
-							state = dismissState,
-							backgroundContent = {
-								DismissBackground(dismissState.targetValue)
-							},
-							content = {
-								RequestCard(
-									request = req,
-									onAccept = { pendingDecision = PendingRequestDecision(req, RequestAction.ACCEPT) },
-									onReject = { pendingDecision = PendingRequestDecision(req, RequestAction.REJECT) }
-								)
-							},
-							enableDismissFromStartToEnd = true,
-							enableDismissFromEndToStart = true
+						RequestCard(
+							request = req,
+							onAccept = { pendingDecision = PendingRequestDecision(req, RequestAction.ACCEPT) },
+							onReject = { pendingDecision = PendingRequestDecision(req, RequestAction.REJECT) }
 						)
 					}
 				}
@@ -333,38 +298,6 @@ private fun ChatRequestsScreen(onBack: () -> Unit) {
 	}
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DismissBackground(targetValue: SwipeToDismissBoxValue) {
-	val spacing = LocalSpacing.current
-	val color = when (targetValue) {
-		SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.secondaryContainer
-		SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer
-		else -> MaterialTheme.colorScheme.surfaceVariant
-	}
-	val icon = when (targetValue) {
-		SwipeToDismissBoxValue.StartToEnd -> Icons.Filled.Check
-		SwipeToDismissBoxValue.EndToStart -> Icons.Filled.Close
-		else -> Icons.Filled.Message
-	}
-	val iconTint = when (targetValue) {
-		SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.onSecondaryContainer
-		SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.onErrorContainer
-		else -> MaterialTheme.colorScheme.onSurfaceVariant
-	}
-
-	Box(
-		modifier = Modifier
-			.fillMaxSize()
-			.background(color)
-			.padding(horizontal = spacing.lg),
-		contentAlignment = if (targetValue == SwipeToDismissBoxValue.EndToStart) Alignment.CenterEnd else Alignment.CenterStart
-	) {
-		Icon(imageVector = icon, contentDescription = null, tint = iconTint)
-	}
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RequestCard(
 	request: ChatRequest,

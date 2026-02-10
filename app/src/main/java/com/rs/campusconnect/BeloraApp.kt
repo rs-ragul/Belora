@@ -37,9 +37,10 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 	private var announcementListener: ListenerRegistration? = null
 	private var chatRequestsListener: ListenerRegistration? = null
 	private var chatsListener: ListenerRegistration? = null
+	private var userNotificationsListener: ListenerRegistration? = null
 	private val chatMessageListeners = mutableMapOf<String, ListenerRegistration>()
-	private val primedChatIds = mutableSetOf<String>()
 	private var chatRequestsPrimed = false
+	private var userNotificationsPrimed = false
 	private val usernameCache = mutableMapOf<String, String>()
 	private var topActivityRef: WeakReference<Activity>? = null
 	private var suspensionHandled = false
@@ -156,6 +157,7 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 	private fun attachRealtimeNotificationWatchers(uid: String) {
 		attachChatRequestNotificationWatcher(uid)
 		attachMessageNotificationWatcher(uid)
+		attachUserNotificationWatcher(uid)
 	}
 
 	private fun clearRealtimeNotificationWatchers() {
@@ -163,10 +165,12 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 		chatRequestsListener = null
 		chatsListener?.remove()
 		chatsListener = null
+		userNotificationsListener?.remove()
+		userNotificationsListener = null
 		chatMessageListeners.values.forEach { it.remove() }
 		chatMessageListeners.clear()
-		primedChatIds.clear()
 		chatRequestsPrimed = false
+		userNotificationsPrimed = false
 	}
 
 	private fun attachChatRequestNotificationWatcher(uid: String) {
@@ -184,16 +188,59 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 				val snap = snapshot ?: return@addSnapshotListener
 				if (!chatRequestsPrimed) {
 					chatRequestsPrimed = true
+					val latest = snap.documents.firstOrNull()
+					if (latest != null) {
+						maybeNotifyChatRequest(uid, latest)
+					}
 					return@addSnapshotListener
 				}
 
 				snap.documentChanges.forEach { change ->
 					if (change.type == DocumentChange.Type.ADDED) {
-						val requestId = change.document.id
-						val requester = change.document.getString("requesterUsername").orEmpty().ifBlank { "Someone" }
-						val messagePreview = change.document.getString("messagePreview").orEmpty()
-						showChatRequestNotification(requestId, requester, messagePreview)
+						maybeNotifyChatRequest(uid, change.document)
 					}
+				}
+			}
+	}
+
+	private fun attachUserNotificationWatcher(uid: String) {
+		userNotificationsPrimed = false
+		userNotificationsListener?.remove()
+		userNotificationsListener = db.collection("user_notifications")
+			.whereEqualTo("userId", uid)
+			.orderBy("createdAt", Query.Direction.DESCENDING)
+			.limit(10)
+			.addSnapshotListener { snapshot, error ->
+				if (error != null) {
+					Log.e("BeloraApp", "User notification watcher failed", error)
+					return@addSnapshotListener
+				}
+				val snap = snapshot ?: return@addSnapshotListener
+				if (!userNotificationsPrimed) {
+					userNotificationsPrimed = true
+					val latest = snap.documents.firstOrNull()
+					if (latest != null) {
+						val notificationId = latest.id
+						if (!isUserNotificationSeen(uid, notificationId)) {
+							markUserNotificationSeen(uid, notificationId)
+							val title = latest.getString("title").orEmpty().ifBlank { "Belora update" }
+							val message = latest.getString("message").orEmpty().ifBlank { "A new update is available." }
+							showUserNotification(title, message)
+						}
+					}
+					return@addSnapshotListener
+				}
+
+				snap.documentChanges.forEach { change ->
+					if (change.type != DocumentChange.Type.ADDED) return@forEach
+					val doc = change.document
+					val notificationId = doc.id
+					if (isUserNotificationSeen(uid, notificationId)) return@forEach
+					markUserNotificationSeen(uid, notificationId)
+
+					val title = doc.getString("title").orEmpty().ifBlank { "Belora update" }
+					val message = doc.getString("message").orEmpty().ifBlank { "A new update is available." }
+					showUserNotification(title, message)
 				}
 			}
 	}
@@ -213,7 +260,6 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 				val stale = chatMessageListeners.keys.filter { it !in activeChatIds }
 				stale.forEach { chatId ->
 					chatMessageListeners.remove(chatId)?.remove()
-					primedChatIds.remove(chatId)
 				}
 
 				chatDocs.forEach { chatDoc ->
@@ -228,44 +274,55 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 					chatMessageListeners[chatId] = db.collection("chats").document(chatId)
 						.collection("messages")
 						.orderBy("createdAt", Query.Direction.DESCENDING)
-						.limit(1)
+						.limit(20)
 						.addSnapshotListener { messageSnapshot, messageError ->
 							if (messageError != null) {
 								Log.e("BeloraApp", "Message listener failed for $chatId", messageError)
 								return@addSnapshotListener
 							}
-							val messageDoc = messageSnapshot?.documents?.firstOrNull()
-							if (!primedChatIds.contains(chatId)) {
-								primedChatIds.add(chatId)
-								return@addSnapshotListener
-							}
-							val senderId = messageDoc?.getString("senderId").orEmpty()
-							val readAt = messageDoc?.getTimestamp("readAt")
-							if (messageDoc == null || senderId == uid || readAt != null) return@addSnapshotListener
+							messageSnapshot?.documentChanges?.forEach { change ->
+								if (change.type != DocumentChange.Type.ADDED &&
+									change.type != DocumentChange.Type.MODIFIED
+								) return@forEach
 
-							val type = messageDoc.getString("type").orEmpty()
-							val messageId = messageDoc.id
-							val seenKey = "seen_chat_msg_${uid}_$chatId"
-							if (systemPrefs.getString(seenKey, null) == messageId) return@addSnapshotListener
-							systemPrefs.edit().putString(seenKey, messageId).apply()
+								val messageDoc = change.document
+								val senderId = messageDoc.getString("senderId").orEmpty()
+								val readAt = messageDoc.getTimestamp("readAt")
+								if (senderId == uid || readAt != null) return@forEach
 
-							val preview = if (type == "rate_request") {
-								"Belora requested your rating."
-							} else {
-								messageDoc.getString("text").orEmpty().ifBlank { "New message" }
-							}
+								val type = messageDoc.getString("type").orEmpty()
+								val messageId = messageDoc.id
+								val seenKey = "seen_chat_msg_${uid}_$chatId"
+								if (systemPrefs.getString(seenKey, null) == messageId) return@forEach
+								systemPrefs.edit().putString(seenKey, messageId).apply()
 
-							resolveUsername(otherUserId) { username ->
-								showChatMessageNotification(
-									chatId = chatId,
-									otherUserId = otherUserId,
-									otherUsername = username,
-									preview = preview
-								)
+								val preview = if (type == "rate_request") {
+									"Belora requested your rating."
+								} else {
+									messageDoc.getString("text").orEmpty().ifBlank { "New message" }
+								}
+
+								resolveUsername(otherUserId) { username ->
+									showChatMessageNotification(
+										chatId = chatId,
+										otherUserId = otherUserId,
+										otherUsername = username,
+										preview = preview
+									)
+								}
 							}
 						}
 				}
 			}
+	}
+
+	private fun maybeNotifyChatRequest(uid: String, doc: com.google.firebase.firestore.DocumentSnapshot) {
+		val requestId = doc.id
+		if (isChatRequestNotified(uid, requestId)) return
+		markChatRequestNotified(uid, requestId)
+		val requester = doc.getString("requesterUsername").orEmpty().ifBlank { "Someone" }
+		val messagePreview = doc.getString("messagePreview").orEmpty()
+		showChatRequestNotification(requestId, requester, messagePreview)
 	}
 
 	private fun resolveUsername(userId: String, onResult: (String) -> Unit) {
@@ -410,6 +467,32 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 		NotificationManagerCompat.from(this).notify(requestCode, notification)
 	}
 
+	private fun showUserNotification(
+		title: String,
+		message: String
+	) {
+		if (!canPostNotifications()) return
+
+		val openIntent = Intent(this, HomeActivity::class.java).apply {
+			addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+		}
+		val requestCode = ("user_notice_${title}_${message.hashCode()}").hashCode()
+		val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+		val pendingIntent = PendingIntent.getActivity(this, requestCode, openIntent, pendingFlags)
+
+		val notification = NotificationCompat.Builder(this, messagesChannelId)
+			.setSmallIcon(R.drawable.ic_notification_belora)
+			.setContentTitle(title)
+			.setContentText(message)
+			.setStyle(NotificationCompat.BigTextStyle().bigText(message))
+			.setPriority(NotificationCompat.PRIORITY_HIGH)
+			.setAutoCancel(true)
+			.setContentIntent(pendingIntent)
+			.build()
+
+		NotificationManagerCompat.from(this).notify(requestCode, notification)
+	}
+
 	private fun canPostNotifications(): Boolean {
 		return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
 			checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -429,6 +512,34 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 		systemPrefs.edit()
 			.putString("seen_announcement_$uid", announcementId)
 			.apply()
+	}
+
+	private fun isChatRequestNotified(uid: String, requestId: String): Boolean {
+		return systemPrefs.getBoolean("seen_chat_request_${uid}_$requestId", false)
+	}
+
+	private fun markChatRequestNotified(uid: String, requestId: String) {
+		systemPrefs.edit()
+			.putBoolean("seen_chat_request_${uid}_$requestId", true)
+			.apply()
+	}
+
+	private fun isUserNotificationSeen(uid: String, notificationId: String): Boolean {
+		val seen = systemPrefs.getStringSet("seen_user_notifications_$uid", emptySet()) ?: emptySet()
+		return seen.contains(notificationId)
+	}
+
+	private fun markUserNotificationSeen(uid: String, notificationId: String) {
+		val key = "seen_user_notifications_$uid"
+		val existing = systemPrefs.getStringSet(key, emptySet()) ?: emptySet()
+		val updated = existing.toMutableSet()
+		updated.add(notificationId)
+		// Keep set bounded to avoid unbounded growth.
+		if (updated.size > 50) {
+			updated.clear()
+			updated.add(notificationId)
+		}
+		systemPrefs.edit().putStringSet(key, updated).apply()
 	}
 
 	private fun enforceProfileSetupIfNeeded() {

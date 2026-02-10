@@ -114,8 +114,7 @@ fun ProfileScreen(
 		if (user == null) {
 			loadingProfile = false
 			pendingChatRequests = 0
-			onDispose { }
-			return@DisposableEffect
+			return@DisposableEffect onDispose { }
 		}
 		email = user.email ?: ""
 

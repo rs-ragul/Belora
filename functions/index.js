@@ -49,32 +49,17 @@ async function deleteChatWithMessages(chatRef) {
 async function sendAdminNotice(adminUid, targetUserId, reason) {
 	if (!targetUserId) return;
 
-	const existingChats = await db.collection("chats")
-		.where("participants", "array-contains", adminUid)
-		.get();
+	const message =
+		reason ||
+		"Your post was removed. If this is a mistake, report an issue from your profile page.";
 
-	let chatRef = null;
-	for (const doc of existingChats.docs) {
-		const participants = doc.get("participants");
-		if (Array.isArray(participants) && participants.includes(targetUserId)) {
-			chatRef = doc.ref;
-			break;
-		}
-	}
-
-	if (!chatRef) {
-		chatRef = await db.collection("chats").add({
-			participants: [adminUid, targetUserId],
-			createdAt: admin.firestore.FieldValue.serverTimestamp(),
-		});
-	}
-
-	await chatRef.collection("messages").add({
-		senderId: adminUid,
-		text: reason || "Your post is deleted for some reason. If this is not please report an issue from your profile page.",
-		type: "admin_notice",
+	await db.collection("user_notifications").add({
+		userId: targetUserId,
+		type: "admin_post_deleted",
+		title: "Post removed",
+		message,
 		createdAt: admin.firestore.FieldValue.serverTimestamp(),
-		readAt: null,
+		createdBy: adminUid,
 	});
 }
 

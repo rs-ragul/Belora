@@ -34,7 +34,7 @@ object AdminLocalCleanup {
 		}
 
 		if (!adminId.isNullOrBlank() && targetUserId.isNotBlank() && targetUserId != adminId) {
-			sendAdminNotice(adminId, targetUserId, reason)
+			sendPostDeletionNotification(adminId, targetUserId, postId, reason)
 		}
 	}
 
@@ -90,35 +90,22 @@ object AdminLocalCleanup {
 		}
 	}
 
-	private suspend fun sendAdminNotice(adminId: String, targetUserId: String, reason: String?) {
-		val chats = db.collection("chats")
-			.whereArrayContains("participants", adminId)
-			.get()
-			.await()
-
-		val existing = chats.documents.firstOrNull { doc ->
-			val participants = doc.get("participants") as? List<*>
-			participants?.contains(targetUserId) == true
-		}
-
-		val chatRef = if (existing != null) {
-			existing.reference
-		} else {
-			db.collection("chats").add(
-				hashMapOf(
-					"participants" to listOf(adminId, targetUserId),
-					"createdAt" to FieldValue.serverTimestamp()
-				)
-			).await()
-		}
-
-		chatRef.collection("messages").add(
+	suspend fun sendPostDeletionNotification(
+		adminId: String,
+		targetUserId: String,
+		postId: String,
+		reason: String? = null
+	) {
+		val message = reason ?: "Your post was removed. If this is a mistake, report an issue from your profile page."
+		db.collection("user_notifications").add(
 			hashMapOf(
-				"senderId" to adminId,
-				"text" to (reason ?: "Your post is deleted for some reason. If this is not please report an issue from your profile page."),
-				"type" to "admin_notice",
+				"userId" to targetUserId,
+				"type" to "admin_post_deleted",
+				"title" to "Post removed",
+				"message" to message,
+				"postId" to postId,
 				"createdAt" to FieldValue.serverTimestamp(),
-				"readAt" to null
+				"createdBy" to adminId
 			)
 		).await()
 	}

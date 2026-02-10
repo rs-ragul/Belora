@@ -280,7 +280,7 @@ fun RegisterScreen(
 					}
 
 					BeloraSecondaryButton(
-						label = if (isGoogleLoading) "Connecting..." else "Sign up with Google",
+						label = "Sign up with Google",
 						isLoading = isGoogleLoading,
 						enabled = !isLoading,
 						leadingIcon = { GoogleBadgeIcon() },
@@ -296,7 +296,7 @@ fun RegisterScreen(
 							}
 							errorMessage = null
 							isGoogleLoading = true
-							GoogleSessionManager.signOut(context) {
+							GoogleSessionManager.signOut(context, webClientId) {
 								googleLauncher.launch(googleSignInClient.signInIntent)
 							}
 						}
