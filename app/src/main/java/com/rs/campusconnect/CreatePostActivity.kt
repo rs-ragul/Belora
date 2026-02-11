@@ -1,7 +1,10 @@
 package com.rs.campusconnect
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -87,6 +90,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.net.UnknownHostException
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -177,10 +182,8 @@ private fun CreatePostScreen(
 		if (uri != null) {
 			selectedImageUri = uri
 			try {
-				context.contentResolver.openInputStream(uri)?.use { input ->
-					val bitmap = BitmapFactory.decodeStream(input)
-					if (bitmap != null) previewBitmap = bitmap
-				}
+				val bitmap = decodeBitmapFromUri(context, uri)
+				if (bitmap != null) previewBitmap = bitmap
 			} catch (e: Exception) {
 				Log.e("CreatePost", "Preview decode failed", e)
 			}
@@ -232,7 +235,10 @@ private fun CreatePostScreen(
 				onPostCreated()
 			} catch (e: Exception) {
 				Log.e("CreatePost", "Failed to create post", e)
-				message = e.message ?: "Failed to create post"
+				message = when (e) {
+					is UnknownHostException -> "No internet connection. Please check your network and try again."
+					else -> e.message ?: "Failed to create post"
+				}
 				submitState = SubmitState.Idle
 			}
 		}
@@ -595,17 +601,25 @@ private fun FocusScaleField(
 }
 
 private suspend fun uploadImageToCloudinary(context: android.content.Context, uri: Uri): String {
+	if (!hasNetworkConnection(context)) {
+		throw IOException("No internet connection.")
+	}
 	val cloudName = "dmnvh66uo"
 	val uploadPreset = "belora_unsigned"
 
-	val bytes = withContext(Dispatchers.IO) {
-		context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
+	val (bytes, mediaType) = withContext(Dispatchers.IO) {
+		val bitmap = decodeBitmapFromUri(context, uri)
+			?: throw IOException("Unable to decode image.")
+		val normalized = scaleBitmapIfNeeded(bitmap, 1600)
+		val stream = ByteArrayOutputStream()
+		normalized.compress(Bitmap.CompressFormat.JPEG, 92, stream)
+		stream.toByteArray() to "image/jpeg"
 	}
 
 	return withContext(Dispatchers.IO) {
 		val requestBody = MultipartBody.Builder()
 			.setType(MultipartBody.FORM)
-			.addFormDataPart("file", "image.jpg", bytes.toRequestBody("image/*".toMediaTypeOrNull()))
+			.addFormDataPart("file", "image.jpg", bytes.toRequestBody(mediaType.toMediaTypeOrNull()))
 			.addFormDataPart("upload_preset", uploadPreset)
 			.build()
 
@@ -615,11 +629,54 @@ private suspend fun uploadImageToCloudinary(context: android.content.Context, ur
 			.build()
 
 		OkHttpClient().newCall(request).execute().use { response ->
-			if (!response.isSuccessful) throw IOException("Unexpected code $response")
-			val json = JSONObject(response.body!!.string())
+			val bodyString = response.body?.string().orEmpty()
+			if (!response.isSuccessful) {
+				val errorMessage = try {
+					val errorJson = JSONObject(bodyString)
+					errorJson.optJSONObject("error")?.optString("message")
+				} catch (_: Exception) {
+					null
+				}
+				throw IOException(errorMessage ?: "Unexpected code $response")
+			}
+			val json = JSONObject(bodyString)
 			json.getString("secure_url")
 		}
 	}
+}
+
+private fun decodeBitmapFromUri(context: android.content.Context, uri: Uri): Bitmap? {
+	return try {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+			val source = ImageDecoder.createSource(context.contentResolver, uri)
+			ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+				decoder.isMutableRequired = true
+			}
+		} else {
+			context.contentResolver.openInputStream(uri)?.use { input ->
+				BitmapFactory.decodeStream(input)
+			}
+		}
+	} catch (_: Exception) {
+		null
+	}
+}
+
+private fun scaleBitmapIfNeeded(bitmap: Bitmap, maxSize: Int): Bitmap {
+	val width = bitmap.width
+	val height = bitmap.height
+	if (width <= maxSize && height <= maxSize) return bitmap
+	val scale = maxSize.toFloat() / maxOf(width, height).toFloat()
+	val targetWidth = (width * scale).toInt().coerceAtLeast(1)
+	val targetHeight = (height * scale).toInt().coerceAtLeast(1)
+	return Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+}
+
+private fun hasNetworkConnection(context: android.content.Context): Boolean {
+	val manager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+	val network = manager?.activeNetwork ?: return false
+	val caps = manager.getNetworkCapabilities(network) ?: return false
+	return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
 
 private suspend fun savePost(

@@ -23,6 +23,14 @@
           }
         },
         {
+          "client_id": "455577295362-h8fio6ucvpiocqelc6dric3pv6520tf6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rs.campusconnect",
+            "certificate_hash": "7a4dd1408c3f9e34ac8a8ea9111c357365b25d08"
+          }
+        },
+        {
           "client_id": "455577295362-ivpraqujs4fi5m0u39dmp5ll0mhvr13l.apps.googleusercontent.com",
           "client_type": 3
         }

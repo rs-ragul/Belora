@@ -269,19 +269,23 @@ fun HomeScreen(
 									Modifier
 								}
 							),
-						horizontalArrangement = Arrangement.SpaceBetween,
+						horizontalArrangement = Arrangement.spacedBy(spacing.md),
 						verticalAlignment = Alignment.CenterVertically
 					) {
-						Column {
+						Column(modifier = Modifier.weight(1f)) {
 							Text(
 								text = "Belora",
 								style = MaterialTheme.typography.headlineLarge,
-								color = MaterialTheme.colorScheme.onBackground
+								color = MaterialTheme.colorScheme.onBackground,
+								maxLines = 1,
+								overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
 							)
 							Text(
 								text = "Good to see you, $userName",
 								style = MaterialTheme.typography.bodyMedium,
-								color = MaterialTheme.colorScheme.onSurfaceVariant
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+								maxLines = 1,
+								overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
 							)
 						}
 						Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {

@@ -101,7 +101,7 @@ fun NavGraph(
 							popUpTo(Routes.REGISTER) { inclusive = true }
 						}
 					},
-					onGoogleSignInSuccess = { },
+					onGoogleSignInSuccess = onNavigateToHome,
 					onOpenTerms = {
 						context.startActivity(Intent(context, TermsAndConditionsActivity::class.java))
 					},
