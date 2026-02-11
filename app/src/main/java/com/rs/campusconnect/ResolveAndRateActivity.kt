@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.toObject
 import com.rs.campusconnect.ui.theme.BeloraTheme
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 class ResolveAndRateActivity : ComponentActivity() {
@@ -60,6 +62,7 @@ class ResolveAndRateActivity : ComponentActivity() {
 private fun ResolveAndRateScreen(postId: String?, onResolved: () -> Unit) {
     val context = LocalContext.current
     val db = FirebaseFirestore.getInstance()
+    val scope = rememberCoroutineScope()
     var users by remember { mutableStateOf<List<User>>(emptyList()) }
     var title by remember { mutableStateOf("Resolve & Rate") }
     var loading by remember { mutableStateOf(true) }
@@ -100,23 +103,32 @@ private fun ResolveAndRateScreen(postId: String?, onResolved: () -> Unit) {
 
     fun resolve(user: User, ratingValue: Float) {
         val userRef = db.collection("users").document(user.id)
-        val postRef = postId?.let { db.collection("posts").document(it) }
 
         db.runBatch { batch ->
             batch.update(userRef, "ratingSum", FieldValue.increment(ratingValue.toDouble()))
             batch.update(userRef, "ratingCount", FieldValue.increment(1))
             batch.update(userRef, "successfulHelps", FieldValue.increment(1))
-            postRef?.let { batch.delete(it) }
         }.addOnSuccessListener {
-            // cleanup chats/requests
-            if (postId != null) {
-                db.collection("chats").whereEqualTo("postId", postId).get()
-                    .addOnSuccessListener { snap -> snap.forEach { it.reference.delete() } }
-                db.collection("chat_requests").whereEqualTo("postId", postId).get()
-                    .addOnSuccessListener { snap -> snap.forEach { it.reference.delete() } }
+            if (postId == null) {
+                Toast.makeText(context, "Post resolved and rating submitted!", Toast.LENGTH_SHORT).show()
+                onResolved()
+                return@addOnSuccessListener
             }
-            Toast.makeText(context, "Post resolved and rating submitted!", Toast.LENGTH_SHORT).show()
-            onResolved()
+            val actorId = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+            scope.launch {
+                try {
+                    AdminLocalCleanup.deletePostFirestoreData(
+                        postId = postId,
+                        actorId = actorId
+                    )
+                    Toast.makeText(context, "Post resolved and rating submitted!", Toast.LENGTH_SHORT).show()
+                    onResolved()
+                } catch (e: Exception) {
+                    Log.e("ResolveAndRate", "Cleanup failed", e)
+                    Toast.makeText(context, "Resolved, but cleanup failed.", Toast.LENGTH_SHORT).show()
+                    onResolved()
+                }
+            }
         }.addOnFailureListener {
             Toast.makeText(context, "Failed to submit rating", Toast.LENGTH_SHORT).show()
         }

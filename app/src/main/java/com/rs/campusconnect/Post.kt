@@ -13,5 +13,6 @@ data class Post(
     var username: String = "",
     var imageUrl: String? = null,
     var resolved: Boolean = false,
+    var reportCount: Long = 0,
     var timestamp: Timestamp? = null
 )

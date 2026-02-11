@@ -84,7 +84,8 @@ fun BeloraPostImage(
 	imageUrl: String?,
 	modifier: Modifier = Modifier,
 	height: Dp = 180.dp,
-	cornerRadius: Dp = 20.dp
+	cornerRadius: Dp = 20.dp,
+	scaleType: ImageView.ScaleType = ImageView.ScaleType.CENTER_CROP
 ) {
 	val shape = RoundedCornerShape(cornerRadius)
 	Box(
@@ -99,9 +100,10 @@ fun BeloraPostImage(
 			AndroidView(
 				modifier = Modifier.fillMaxSize(),
 				factory = { ctx ->
-					ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+					ImageView(ctx).apply { this.scaleType = scaleType }
 				},
 				update = { imageView ->
+					imageView.scaleType = scaleType
 					Glide.with(imageView).load(imageUrl).into(imageView)
 				}
 			)

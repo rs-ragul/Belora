@@ -111,7 +111,17 @@ private fun InboxScreen(onBack: () -> Unit) {
 				val lastCreatedAt = lastDoc?.getTimestamp("createdAt")
 				val hasUnread = lastSenderId != null && lastSenderId != currentUser.uid && lastReadAt == null
 
-				// Keep chats visible even if posts are resolved/deleted.
+				if (chat.postId.isNotBlank()) {
+					val postSnapshot = db.collection("posts").document(chat.postId).get().await()
+					val keepForRating = lastType == "rate_request" && lastRequestedUserId == currentUser.uid
+					val isQrChat = chat.postId.startsWith("qr_scan_")
+					if (!postSnapshot.exists()) {
+						if (!keepForRating && !isQrChat) continue
+					} else {
+						val isResolved = postSnapshot.getBoolean("resolved") ?: false
+						if (isResolved && !keepForRating) continue
+					}
+				}
 
 				val otherUserId = chat.participants.firstOrNull { it != currentUser.uid } ?: continue
 				val userDoc = db.collection("users").document(otherUserId).get().await()

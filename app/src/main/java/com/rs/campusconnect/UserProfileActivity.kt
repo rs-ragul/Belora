@@ -254,16 +254,19 @@ private fun UserProfileScreen(userId: String, onBack: () -> Unit) {
                 }
             }
 
+            if (currentUser?.uid != null && currentUser.uid != userId) {
+                BeloraSecondaryButton(
+                    label = "Report user",
+                    leadingIcon = { Icon(Icons.Filled.Report, null) },
+                    onClick = { showReportDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             if (isAdmin && currentUser?.uid != userId) {
                 BeloraCard(modifier = Modifier.fillMaxWidth(), elevated = false) {
                     Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                         Text("Admin actions", style = MaterialTheme.typography.titleMedium)
-                        BeloraSecondaryButton(
-                            label = "Report user",
-                            leadingIcon = { Icon(Icons.Filled.Report, null) },
-                            onClick = { showReportDialog = true },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                         BeloraSecondaryButton(
                             label = "Delete user",
                             leadingIcon = { Icon(Icons.Filled.DeleteForever, null) },
@@ -358,23 +361,40 @@ private fun UserProfileScreen(userId: String, onBack: () -> Unit) {
             text = { Text("Report @$username for review?") },
             confirmButton = {
                 TextButton(onClick = {
-                    val report = hashMapOf(
-                        "reporterId" to currentUser.uid,
-                        "reportedUserId" to userId,
-                        "timestamp" to FieldValue.serverTimestamp()
-                    )
-                    db.collection("reports").add(report)
-                        .addOnSuccessListener {
-                            db.collection("users").document(userId)
-                                .update("reportCount", FieldValue.increment(1))
+                    db.collection("reports")
+                        .whereEqualTo("reporterId", currentUser.uid)
+                        .whereEqualTo("reportedUserId", userId)
+                        .limit(1)
+                        .get()
+                        .addOnSuccessListener { existing ->
+                            if (!existing.isEmpty) {
+                                banner = BeloraBannerMessage("You already reported this user.", FeedbackType.Info)
+                                showReportDialog = false
+                                return@addOnSuccessListener
+                            }
+
+                            val report = hashMapOf(
+                                "reporterId" to currentUser.uid,
+                                "reportedUserId" to userId,
+                                "timestamp" to FieldValue.serverTimestamp()
+                            )
+                            db.collection("reports").add(report)
                                 .addOnSuccessListener {
-                                    banner = BeloraBannerMessage("Report sent.", FeedbackType.Success)
+                                    db.collection("users").document(userId)
+                                        .update("reportCount", FieldValue.increment(1))
+                                        .addOnSuccessListener {
+                                            banner = BeloraBannerMessage("Report sent.", FeedbackType.Success)
+                                        }
                                 }
+                                .addOnFailureListener {
+                                    banner = BeloraBannerMessage("Failed to report.", FeedbackType.Error)
+                                }
+                            showReportDialog = false
                         }
                         .addOnFailureListener {
                             banner = BeloraBannerMessage("Failed to report.", FeedbackType.Error)
+                            showReportDialog = false
                         }
-                    showReportDialog = false
                 }) { Text("Report") }
             },
             dismissButton = {

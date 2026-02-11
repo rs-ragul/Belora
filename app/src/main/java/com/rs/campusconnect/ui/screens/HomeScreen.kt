@@ -1,5 +1,7 @@
 package com.rs.campusconnect.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -71,6 +75,9 @@ import com.rs.campusconnect.ui.components.BeloraGradientCard
 import com.rs.campusconnect.ui.components.BeloraPostThumbnail
 import com.rs.campusconnect.ui.components.BeloraStatusChip
 import com.rs.campusconnect.ui.theme.LocalSpacing
+import com.rs.campusconnect.viewmodels.AppUpdateInfo
+import com.rs.campusconnect.viewmodels.AppUpdateUiState
+import com.rs.campusconnect.viewmodels.AppUpdateViewModel
 import com.rs.campusconnect.viewmodels.HomeItemData
 import com.rs.campusconnect.viewmodels.HomeViewModel
 import com.rs.campusconnect.viewmodels.ViewModelFactory
@@ -128,6 +135,9 @@ fun HomeScreen(
 ) {
 	val spacing = LocalSpacing.current
 	val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+	val context = LocalContext.current
+	val updateViewModel: AppUpdateViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+	val updateState = updateViewModel.state
 	var items by remember { mutableStateOf<List<HomeItemData>>(emptyList()) }
 	var isLoading by remember { mutableStateOf(true) }
 	var selectedFilter by remember { mutableStateOf("All") }
@@ -162,6 +172,7 @@ fun HomeScreen(
 					userName = doc.getString("name") ?: "there"
 				}
 		}
+		updateViewModel.checkForUpdates()
 		viewModel.loadItems {
 			items = it
 			isLoading = false
@@ -367,7 +378,7 @@ fun HomeScreen(
 						ActionTile(
 							modifier = Modifier.weight(1f),
 							icon = Icons.Filled.Search,
-							title = "I lost something",
+							title = "Lost Items",
 							subtitle = "See lost reports",
 							onClick = onLostClick,
 							highlighted = tutorialStep == 2,
@@ -376,7 +387,7 @@ fun HomeScreen(
 						ActionTile(
 							modifier = Modifier.weight(1f),
 							icon = Icons.Filled.CheckCircle,
-							title = "I found something",
+							title = "Flund Items",
 							subtitle = "See found reports",
 							onClick = onFoundClick,
 							highlighted = tutorialStep == 2,
@@ -527,6 +538,17 @@ fun HomeScreen(
 			}
 
 		}
+	}
+
+	if (updateState is AppUpdateUiState.Available) {
+		AppUpdateDialog(
+			info = updateState.info,
+			onUpdate = {
+				val intent = Intent(Intent.ACTION_VIEW, Uri.parse(updateState.info.downloadUrl))
+				context.startActivity(intent)
+			},
+			onLater = { updateViewModel.dismiss() }
+		)
 	}
 }
 
@@ -732,4 +754,48 @@ private fun formatTimeAgoMillis(timeMillis: Long): String {
 		days < 7 -> "${days}d ago"
 		else -> "${days}d ago"
 	}
+}
+
+@Composable
+private fun AppUpdateDialog(
+	info: AppUpdateInfo,
+	onUpdate: () -> Unit,
+	onLater: () -> Unit
+) {
+	val changelog = info.changelog.trim()
+	AlertDialog(
+		onDismissRequest = {
+			if (!info.forceUpdate) onLater()
+		},
+		title = { Text("Update available") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text(
+					text = "Version ${info.versionName}",
+					style = MaterialTheme.typography.titleSmall
+				)
+				if (changelog.isNotBlank()) {
+					Text(
+						text = changelog,
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				}
+			}
+		},
+		confirmButton = {
+			Button(onClick = onUpdate) {
+				Text(if (info.forceUpdate) "Update Now" else "Update")
+			}
+		},
+		dismissButton = if (info.forceUpdate) {
+			null
+		} else {
+			{
+				TextButton(onClick = onLater) {
+					Text("Later")
+				}
+			}
+		}
+	)
 }

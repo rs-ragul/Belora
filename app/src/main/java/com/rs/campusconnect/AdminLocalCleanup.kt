@@ -12,14 +12,29 @@ object AdminLocalCleanup {
 
 	suspend fun deletePostFirestoreData(
 		postId: String,
-		adminId: String? = null,
-		reason: String? = null
+		actorId: String? = null,
+		reason: String? = null,
+		notificationType: String = "admin_post_deleted"
 	) {
 		if (postId.isBlank()) return
 
 		val postRef = db.collection("posts").document(postId)
 		val postSnapshot = postRef.get().await()
+		if (!postSnapshot.exists()) return
 		val targetUserId = postSnapshot.getString("userId").orEmpty()
+
+		val shouldNotify =
+			!actorId.isNullOrBlank() && targetUserId.isNotBlank() && targetUserId != actorId
+
+		if (shouldNotify && notificationType == "post_removed_reports") {
+			sendPostDeletionNotification(
+				actorId = actorId!!,
+				targetUserId = targetUserId,
+				postId = postId,
+				reason = reason,
+				type = notificationType
+			)
+		}
 
 		deleteQueryDocs(db.collection("chat_requests").whereEqualTo("postId", postId))
 
@@ -29,12 +44,16 @@ object AdminLocalCleanup {
 			.await()
 		chats.documents.forEach { deleteChatThread(it.reference.path) }
 
-		if (postSnapshot.exists()) {
-			postRef.delete().await()
-		}
+		postRef.delete().await()
 
-		if (!adminId.isNullOrBlank() && targetUserId.isNotBlank() && targetUserId != adminId) {
-			sendPostDeletionNotification(adminId, targetUserId, postId, reason)
+		if (shouldNotify && notificationType != "post_removed_reports") {
+			sendPostDeletionNotification(
+				actorId = actorId!!,
+				targetUserId = targetUserId,
+				postId = postId,
+				reason = reason,
+				type = notificationType
+			)
 		}
 	}
 
@@ -91,21 +110,32 @@ object AdminLocalCleanup {
 	}
 
 	suspend fun sendPostDeletionNotification(
-		adminId: String,
+		actorId: String,
 		targetUserId: String,
 		postId: String,
-		reason: String? = null
+		reason: String? = null,
+		type: String = "admin_post_deleted"
 	) {
-		val message = reason ?: "Your post was removed. If this is a mistake, report an issue from your profile page."
+		val defaultMessage = if (type == "post_removed_reports") {
+			"Your post was removed due to multiple reports."
+		} else {
+			"Your post was removed. If this is a mistake, report an issue from your profile page."
+		}
+		val message = reason ?: defaultMessage
+		val title = if (type == "post_removed_reports") {
+			"Post removed due to reports"
+		} else {
+			"Post removed"
+		}
 		db.collection("user_notifications").add(
 			hashMapOf(
 				"userId" to targetUserId,
-				"type" to "admin_post_deleted",
-				"title" to "Post removed",
+				"type" to type,
+				"title" to title,
 				"message" to message,
 				"postId" to postId,
 				"createdAt" to FieldValue.serverTimestamp(),
-				"createdBy" to adminId
+				"createdBy" to actorId
 			)
 		).await()
 	}

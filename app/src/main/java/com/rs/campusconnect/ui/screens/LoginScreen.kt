@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -81,6 +83,7 @@ fun LoginScreen(
 	var showResend by remember { mutableStateOf(false) }
 	var isGoogleLoading by remember { mutableStateOf(false) }
 	val context = LocalContext.current
+	val uriHandler = LocalUriHandler.current
 	val webClientId = remember(context) {
 		resolveGoogleWebClientId(context)
 	}
@@ -197,6 +200,29 @@ fun LoginScreen(
 			) {
 				errorMessage?.let {
 					BeloraFeedback(message = it, type = FeedbackType.Error)
+				}
+			}
+
+			if (!errorMessage.isNullOrBlank() && errorMessage!!.contains("suspended", ignoreCase = true)) {
+				Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+					Text(
+						text = "Need ",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+					Text(
+						text = "help",
+						style = MaterialTheme.typography.labelLarge,
+						color = MaterialTheme.colorScheme.primary,
+						modifier = Modifier.clickable {
+							uriHandler.openUri("https://rscreationstech.vercel.app/contact")
+						}
+					)
+					Text(
+						text = "?",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
 				}
 			}
 

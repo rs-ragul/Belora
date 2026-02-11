@@ -3,6 +3,7 @@
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
@@ -22,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +57,7 @@ import com.rs.campusconnect.ui.components.BeloraFeedback
 import com.rs.campusconnect.ui.components.BeloraPageHeader
 import com.rs.campusconnect.ui.components.BeloraPostImage
 import com.rs.campusconnect.ui.components.BeloraPrimaryButton
+import com.rs.campusconnect.ui.components.BeloraSecondaryButton
 import com.rs.campusconnect.ui.components.BeloraSkeleton
 import com.rs.campusconnect.ui.components.BeloraStatusChip
 import com.rs.campusconnect.ui.components.BeloraTextField
@@ -91,6 +94,8 @@ private fun PostDetailsScreen(postId: String?, onBack: () -> Unit) {
 	var isAdmin by remember { mutableStateOf(false) }
 	var showAdminDeleteDialog by remember { mutableStateOf(false) }
 	var adminDeleting by remember { mutableStateOf(false) }
+	var showReportDialog by remember { mutableStateOf(false) }
+	var reportingPost by remember { mutableStateOf(false) }
 	var banner by remember { mutableStateOf<BeloraBannerMessage?>(null) }
 	val scope = rememberCoroutineScope()
 
@@ -179,7 +184,12 @@ private fun PostDetailsScreen(postId: String?, onBack: () -> Unit) {
 					exit = fadeOut()
 				) {
 					Column(verticalArrangement = Arrangement.spacedBy(spacing.lg)) {
-						BeloraPostImage(imageUrl = item.imageUrl, height = 240.dp, cornerRadius = 24.dp)
+						BeloraPostImage(
+							imageUrl = item.imageUrl,
+							height = 240.dp,
+							cornerRadius = 24.dp,
+							scaleType = ImageView.ScaleType.FIT_CENTER
+						)
 
 						Row(
 							modifier = Modifier.fillMaxWidth(),
@@ -283,6 +293,11 @@ private fun PostDetailsScreen(postId: String?, onBack: () -> Unit) {
 								label = if (item.type == "found") "Request Owner" else "Request Owner",
 								onClick = { showDialog = true }
 							)
+							BeloraSecondaryButton(
+								label = "Report post",
+								leadingIcon = { Icon(Icons.Filled.Report, null) },
+								onClick = { showReportDialog = true }
+							)
 							Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs), verticalAlignment = Alignment.CenterVertically) {
 								Icon(Icons.Filled.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
 								Text(
@@ -350,6 +365,111 @@ private fun PostDetailsScreen(postId: String?, onBack: () -> Unit) {
 		)
 	}
 
+	if (showReportDialog && post != null) {
+		AlertDialog(
+			onDismissRequest = { if (!reportingPost) showReportDialog = false },
+			title = { Text("Report post") },
+			text = { Text("Report this post for review?") },
+			confirmButton = {
+				TextButton(
+					onClick = {
+						if (reportingPost) return@TextButton
+						val currentUser = FirebaseAuth.getInstance().currentUser ?: return@TextButton
+						val currentPost = post ?: return@TextButton
+						reportingPost = true
+						val db = FirebaseFirestore.getInstance()
+						db.collection("post_reports")
+							.whereEqualTo("postId", currentPost.id)
+							.whereEqualTo("reporterId", currentUser.uid)
+							.limit(1)
+							.get()
+							.addOnSuccessListener { snapshot ->
+								if (!snapshot.isEmpty) {
+									banner = BeloraBannerMessage("You already reported this post.", FeedbackType.Info)
+									reportingPost = false
+									showReportDialog = false
+									return@addOnSuccessListener
+								}
+
+								val reportRef = db.collection("post_reports").document()
+								db.runTransaction { transaction ->
+									val postRef = db.collection("posts").document(currentPost.id)
+									val postSnap = transaction.get(postRef)
+									if (!postSnap.exists()) {
+										return@runTransaction -1L
+									}
+									val current = postSnap.getLong("reportCount") ?: 0L
+									val updated = current + 1L
+									transaction.set(
+										reportRef,
+										hashMapOf(
+											"postId" to currentPost.id,
+											"postOwnerId" to currentPost.userId,
+											"reporterId" to currentUser.uid,
+											"timestamp" to FieldValue.serverTimestamp()
+										)
+									)
+									transaction.update(postRef, "reportCount", updated)
+									updated
+								}.addOnSuccessListener { count ->
+									if (count < 0) {
+										banner = BeloraBannerMessage("Post already removed.", FeedbackType.Info)
+									} else if (count >= 5L) {
+										val actorId = currentUser.uid
+										scope.launch {
+											try {
+												AdminLocalCleanup.deletePostFirestoreData(
+													postId = currentPost.id,
+													actorId = actorId,
+													reason = "Your post was removed due to multiple reports.",
+													notificationType = "post_removed_reports"
+												)
+												banner = BeloraBannerMessage(
+													"Post removed after multiple reports.",
+													FeedbackType.Success
+												)
+												onBack()
+											} catch (e: Exception) {
+												Log.e("PostDetails", "Auto delete failed", e)
+												banner = BeloraBannerMessage(
+													"Report submitted. Moderation will review.",
+													FeedbackType.Warning
+												)
+											}
+										}
+									} else {
+										banner = BeloraBannerMessage("Report submitted.", FeedbackType.Success)
+									}
+									reportingPost = false
+									showReportDialog = false
+								}.addOnFailureListener { e ->
+									Log.e("PostDetails", "Report failed", e)
+									banner = BeloraBannerMessage("Failed to report post.", FeedbackType.Error)
+									reportingPost = false
+									showReportDialog = false
+								}
+							}
+							.addOnFailureListener { e ->
+								Log.e("PostDetails", "Report check failed", e)
+								banner = BeloraBannerMessage("Failed to report post.", FeedbackType.Error)
+								reportingPost = false
+								showReportDialog = false
+							}
+					},
+					enabled = !reportingPost
+				) {
+					Text(if (reportingPost) "Reporting..." else "Report")
+				}
+			},
+			dismissButton = {
+				TextButton(
+					onClick = { if (!reportingPost) showReportDialog = false },
+					enabled = !reportingPost
+				) { Text("Cancel") }
+			}
+		)
+	}
+
 	if (showAdminDeleteDialog && post != null) {
 		AlertDialog(
 			onDismissRequest = { if (!adminDeleting) showAdminDeleteDialog = false },
@@ -371,11 +491,12 @@ private fun PostDetailsScreen(postId: String?, onBack: () -> Unit) {
 								Log.e("PostDetails", "Cloud Function delete failed, trying local fallback", e)
 								try {
 									val adminId = FirebaseAuth.getInstance().currentUser?.uid
-									AdminLocalCleanup.deletePostFirestoreData(
+								AdminLocalCleanup.deletePostFirestoreData(
 										postId = currentPost.id,
-										adminId = adminId,
-										reason = "Your post is deleted for some reason. If this is not please report an issue from your profile page."
-									)
+										actorId = adminId,
+										reason = "Your post is deleted for some reason. If this is not please report an issue from your profile page.",
+										notificationType = "admin_post_deleted"
+								)
 									banner = BeloraBannerMessage(
 										"Post deleted (fallback mode). Enable Blaze for full backend enforcement.",
 										FeedbackType.Warning
@@ -455,10 +576,11 @@ private suspend fun adminDeletePost(post: Post) {
 	val adminId = FirebaseAuth.getInstance().currentUser?.uid ?: return
 	if (post.userId.isNotBlank() && post.userId != adminId) {
 		AdminLocalCleanup.sendPostDeletionNotification(
-			adminId = adminId,
+			actorId = adminId,
 			targetUserId = post.userId,
 			postId = post.id,
-			reason = "Your post was removed. If this is a mistake, report an issue from your profile page."
+			reason = "Your post was removed. If this is a mistake, report an issue from your profile page.",
+			type = "admin_post_deleted"
 		)
 	}
 }

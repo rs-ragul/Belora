@@ -703,6 +703,7 @@ private suspend fun savePost(
 		"imageUrl" to imageUrl,
 		"userId" to userId,
 		"username" to username,
+		"reportCount" to 0,
 		"timestamp" to FieldValue.serverTimestamp(),
 		"resolved" to false
 	)

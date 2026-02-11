@@ -31,14 +31,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:text="I Lost Something" />
+            android:text="Lost Items" />
 
         <Button
             android:id="@+id/foundBtn"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="I Found Something" />
+            android:text="Flund Items" />
 
         <LinearLayout
             android:layout_width="match_parent"
