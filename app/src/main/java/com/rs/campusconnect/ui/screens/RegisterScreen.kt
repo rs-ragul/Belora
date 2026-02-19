@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -154,6 +155,7 @@ fun RegisterScreen(
 				.fillMaxSize()
 				.padding(horizontal = spacing.xl, vertical = spacing.section)
 				.verticalScroll(rememberScrollState())
+				.imePadding()
 				.offset(x = offsetX.dp),
 			verticalArrangement = Arrangement.spacedBy(spacing.lg),
 			horizontalAlignment = Alignment.CenterHorizontally

@@ -32,7 +32,7 @@ import com.rs.campusconnect.ui.animations.pressScale
 import com.rs.campusconnect.ui.theme.LocalSpacing
 import com.rs.campusconnect.ui.theme.PrimaryGradient
 
-enum class ButtonVariant { Primary, Secondary, Tertiary }
+enum class ButtonVariant { Primary, Secondary, Tertiary, Danger }
 
 @Composable
 fun BeloraPrimaryButton(
@@ -101,6 +101,28 @@ fun BeloraTertiaryButton(
 }
 
 @Composable
+fun BeloraDangerButton(
+	label: String,
+	modifier: Modifier = Modifier,
+	enabled: Boolean = true,
+	isLoading: Boolean = false,
+	leadingIcon: (@Composable (() -> Unit))? = null,
+	trailingIcon: (@Composable (() -> Unit))? = null,
+	onClick: () -> Unit
+) {
+	BeloraButton(
+		label = label,
+		modifier = modifier,
+		enabled = enabled,
+		isLoading = isLoading,
+		leadingIcon = leadingIcon,
+		trailingIcon = trailingIcon,
+		onClick = onClick,
+		variant = ButtonVariant.Danger
+	)
+}
+
+@Composable
 private fun BeloraButton(
 	label: String,
 	modifier: Modifier = Modifier,
@@ -141,6 +163,12 @@ private fun BeloraButton(
 			contentColor = colors.onSurfaceVariant
 			disabledContainer = colors.surfaceVariant.copy(alpha = 0.5f)
 			disabledContent = colors.onSurfaceVariant.copy(alpha = 0.6f)
+		}
+		ButtonVariant.Danger -> {
+			containerColor = colors.error
+			contentColor = colors.onError
+			disabledContainer = colors.error.copy(alpha = 0.4f)
+			disabledContent = colors.onError.copy(alpha = 0.7f)
 		}
 	}
 

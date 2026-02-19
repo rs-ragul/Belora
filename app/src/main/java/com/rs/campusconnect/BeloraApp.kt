@@ -49,6 +49,7 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 	private var networkCallback: ConnectivityManager.NetworkCallback? = null
 	private val mainHandler = Handler(Looper.getMainLooper())
 	private var isOffline = false
+	private var startedCount = 0
 
 	private val updateChannelId = "belora_updates"
 	private val updateChannelName = "Belora Updates"
@@ -86,7 +87,12 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 			profileGateHandled = false
 			usernameCache.clear()
 
-			val currentUser = firebaseAuth.currentUser ?: return@AuthStateListener
+			val currentUser = firebaseAuth.currentUser
+			if (currentUser == null) {
+				FcmTokenManager.unregister(applicationContext)
+				return@AuthStateListener
+			}
+			FcmTokenManager.register(applicationContext)
 			attachUpdateAnnouncementWatcher(currentUser.uid)
 			attachRealtimeNotificationWatchers(currentUser.uid)
 			userListener = db.collection("users").document(currentUser.uid)
@@ -289,6 +295,7 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 								val senderId = messageDoc.getString("senderId").orEmpty()
 								val readAt = messageDoc.getTimestamp("readAt")
 								if (senderId == uid || readAt != null) return@forEach
+								if (ChatActivity.activeChatId == chatId) return@forEach
 
 								val type = messageDoc.getString("type").orEmpty()
 								val messageId = messageDoc.id
@@ -617,6 +624,7 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 		if (currentlyOffline == isOffline) return
 
 		isOffline = currentlyOffline
+		if (startedCount <= 0) return
 		val message = if (currentlyOffline) {
 			"No internet connection. Some actions may not work."
 		} else {
@@ -641,6 +649,7 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 
 	override fun onActivityStarted(activity: Activity) {
 		topActivityRef = WeakReference(activity)
+		startedCount += 1
 	}
 
 	override fun onActivityResumed(activity: Activity) {
@@ -649,7 +658,9 @@ class BeloraApp : Application(), Application.ActivityLifecycleCallbacks {
 
 	override fun onActivityPaused(activity: Activity) = Unit
 
-	override fun onActivityStopped(activity: Activity) = Unit
+	override fun onActivityStopped(activity: Activity) {
+		startedCount = (startedCount - 1).coerceAtLeast(0)
+	}
 
 	override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) = Unit
 

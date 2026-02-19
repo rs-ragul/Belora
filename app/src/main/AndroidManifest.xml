@@ -25,6 +25,9 @@
             android:name=".QRInfoActivity"
             android:exported="false" />
         <activity
+            android:name=".QRScannerActivity"
+            android:exported="false" />
+        <activity
             android:name=".QRRequestActivity"
             android:exported="true">
             <intent-filter>
@@ -86,6 +89,13 @@
             android:screenOrientation="portrait"
             android:stateNotNeeded="true"
             tools:replace="android:screenOrientation"/>
+        <service
+            android:name=".BeloraMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".RegisterActivity"
             android:exported="false" />

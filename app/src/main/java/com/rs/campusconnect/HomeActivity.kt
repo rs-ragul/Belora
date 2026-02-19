@@ -7,8 +7,6 @@ import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -17,8 +15,11 @@ import com.rs.campusconnect.ui.theme.BeloraTheme
 
 class HomeActivity : ComponentActivity() {
 
-	private val scannerLauncher = registerForActivityResult(ScanContract()) { result ->
-		val scanned = result.contents ?: return@registerForActivityResult
+	private val scannerLauncher = registerForActivityResult(
+		androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+	) { result ->
+		if (result.resultCode != RESULT_OK) return@registerForActivityResult
+		val scanned = result.data?.getStringExtra(QRScannerActivity.EXTRA_SCAN_RESULT) ?: return@registerForActivityResult
 		handleScannedQr(scanned)
 	}
 
@@ -63,14 +64,8 @@ class HomeActivity : ComponentActivity() {
 				HomeScreen(
 					onNavigateToProfile = { startActivity(Intent(this, ProfileActivity::class.java)) },
 					onNavigateToQRScanner = {
-						val options = ScanOptions().apply {
-							setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-							setPrompt("Scan a Belora QR Code")
-							setCameraId(0)
-							setBeepEnabled(true)
-							setBarcodeImageEnabled(true)
-						}
-						scannerLauncher.launch(options)
+						val intent = Intent(this, QRScannerActivity::class.java)
+						scannerLauncher.launch(intent)
 					},
 					onCreatePost = { startActivity(Intent(this, CreatePostActivity::class.java)) },
 					onLostClick = { startActivity(Intent(this, LostPostsActivity::class.java)) },

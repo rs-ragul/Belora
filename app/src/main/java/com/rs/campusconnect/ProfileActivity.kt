@@ -50,7 +50,7 @@ import com.rs.campusconnect.ui.components.BeloraGradientCard
 import com.rs.campusconnect.ui.components.BeloraPageHeader
 import com.rs.campusconnect.ui.components.BeloraSecondaryButton
 import com.rs.campusconnect.ui.components.BeloraSkeleton
-import com.rs.campusconnect.ui.components.BeloraTertiaryButton
+import com.rs.campusconnect.ui.components.BeloraDangerButton
 import com.rs.campusconnect.ui.components.FeedbackType
 import com.rs.campusconnect.ui.theme.BeloraTheme
 import com.rs.campusconnect.ui.theme.LocalSpacing
@@ -99,7 +99,6 @@ fun ProfileScreen(
 	val uriHandler = LocalUriHandler.current
 	var name by remember { mutableStateOf("") }
 	var username by remember { mutableStateOf("") }
-	var email by remember { mutableStateOf("") }
 	var posts by remember { mutableStateOf(0L) }
 	var helps by remember { mutableStateOf(0L) }
 	var rating by remember { mutableStateOf(0.0) }
@@ -116,7 +115,6 @@ fun ProfileScreen(
 			pendingChatRequests = 0
 			return@DisposableEffect onDispose { }
 		}
-		email = user.email ?: ""
 
 		val db = FirebaseFirestore.getInstance()
 		val profileRegistration = db.collection("users").document(user.uid)
@@ -204,17 +202,16 @@ fun ProfileScreen(
 							Text(
 								text = name.ifBlank { "Your profile" },
 								style = MaterialTheme.typography.headlineSmall,
-								color = MaterialTheme.colorScheme.onPrimary
+								color = MaterialTheme.colorScheme.onPrimary,
+								maxLines = 1,
+								overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
 							)
 							Text(
 								text = if (username.isBlank()) "@username" else "@$username",
 								style = MaterialTheme.typography.bodyMedium,
-								color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-							)
-							Text(
-								text = email,
-								style = MaterialTheme.typography.bodySmall,
-								color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
+								color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+								maxLines = 1,
+								overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
 							)
 						}
 					}
@@ -231,7 +228,11 @@ fun ProfileScreen(
 				}
 			}
 
-			Text(text = "Account", style = MaterialTheme.typography.titleMedium)
+			Text(
+				text = "Account",
+				style = MaterialTheme.typography.titleMedium,
+				color = MaterialTheme.colorScheme.onBackground
+			)
 
 			BeloraSecondaryButton(
 				label = "My Posts",
@@ -266,7 +267,11 @@ fun ProfileScreen(
 			)
 
 			if (isAdmin) {
-				Text(text = "Admin tools", style = MaterialTheme.typography.titleMedium)
+				Text(
+					text = "Admin tools",
+					style = MaterialTheme.typography.titleMedium,
+					color = MaterialTheme.colorScheme.onBackground
+				)
 				BeloraSecondaryButton(
 					label = "Users",
 					leadingIcon = { Icon(Icons.Filled.List, null) },
@@ -305,7 +310,7 @@ fun ProfileScreen(
 
 			Spacer(modifier = Modifier.height(spacing.sm))
 
-			BeloraTertiaryButton(
+			BeloraDangerButton(
 				label = "Logout",
 				leadingIcon = { Icon(Icons.Filled.Logout, null) },
 				onClick = onLogout,

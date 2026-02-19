@@ -1,0 +1,6 @@
+name = "belora-fcm-worker"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+[vars]
+PROJECT_ID = "belora-rs"

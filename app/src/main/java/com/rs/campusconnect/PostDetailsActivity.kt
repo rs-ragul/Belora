@@ -200,6 +200,7 @@ private fun PostDetailsScreen(postId: String?, onBack: () -> Unit) {
 								Text(
 									text = item.title,
 									style = MaterialTheme.typography.headlineSmall,
+									color = MaterialTheme.colorScheme.onSurface,
 									maxLines = 2,
 									overflow = TextOverflow.Ellipsis
 								)
@@ -555,6 +556,11 @@ private fun sendChatRequest(
 			db.collection("chat_requests").add(request)
 				.addOnSuccessListener {
 					onResult(BeloraBannerMessage("Chat request sent!", FeedbackType.Success))
+					FcmWorkerClient.sendChatRequest(
+						targetUserId = post.userId,
+						requester = username,
+						preview = message
+					)
 				}
 				.addOnFailureListener { e ->
 					Log.e("PostDetails", "Failed to send chat request", e)

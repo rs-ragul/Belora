@@ -89,6 +89,13 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
 
 class ChatActivity : ComponentActivity() {
+	companion object {
+		@Volatile
+		var activeChatId: String? = null
+	}
+
+	private var localChatId: String? = null
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		val chatId = intent.getStringExtra("chatId")
@@ -99,11 +106,31 @@ class ChatActivity : ComponentActivity() {
 			return
 		}
 
+		localChatId = chatId
 		setContent {
 			BeloraTheme {
 				ChatScreen(chatId, otherUserId, otherUsername ?: "Chat", onBack = { finish() })
 			}
 		}
+	}
+
+	override fun onResume() {
+		super.onResume()
+		activeChatId = localChatId
+	}
+
+	override fun onPause() {
+		if (activeChatId == localChatId) {
+			activeChatId = null
+		}
+		super.onPause()
+	}
+
+	override fun onDestroy() {
+		if (activeChatId == localChatId) {
+			activeChatId = null
+		}
+		super.onDestroy()
 	}
 }
 
@@ -126,6 +153,7 @@ private fun ChatScreen(chatId: String, otherUserId: String, otherUsername: Strin
 	var ratingSubmitting by remember { mutableStateOf(false) }
 	var otherIsAdmin by remember { mutableStateOf(false) }
 	var displayName by remember { mutableStateOf(otherUsername) }
+	var currentUsername by remember { mutableStateOf("Belora") }
 	var banner by remember { mutableStateOf<BeloraBannerMessage?>(null) }
 
 	LaunchedEffect(banner) {
@@ -144,6 +172,16 @@ private fun ChatScreen(chatId: String, otherUserId: String, otherUsername: Strin
 				snapshot?.let {
 					messages = it.documents.mapNotNull { doc ->
 						doc.toObject(Message::class.java)?.copy(id = doc.id)
+					}
+					val unread = it.documents.filter { doc ->
+						doc.getString("senderId") == otherUserId && doc.getTimestamp("readAt") == null
+					}
+					if (unread.isNotEmpty()) {
+						val batch = db.batch()
+						unread.forEach { doc ->
+							batch.update(doc.reference, "readAt", FieldValue.serverTimestamp())
+						}
+						batch.commit()
 					}
 				}
 			}
@@ -182,6 +220,16 @@ private fun ChatScreen(chatId: String, otherUserId: String, otherUsername: Strin
 			}
 	}
 
+	LaunchedEffect(currentUser?.uid) {
+		val uid = currentUser?.uid ?: return@LaunchedEffect
+		db.collection("users").document(uid).get()
+			.addOnSuccessListener { doc ->
+				currentUsername = doc.getString("username")?.let { "@$it" }
+					?: doc.getString("name")
+					?: "Belora"
+			}
+	}
+
 	fun sendMessage() {
 		val text = input.trim()
 		if (text.isEmpty() || currentUser == null) return
@@ -195,6 +243,17 @@ private fun ChatScreen(chatId: String, otherUserId: String, otherUsername: Strin
 
 		db.collection("chats").document(chatId).collection("messages")
 			.add(message)
+			.addOnSuccessListener {
+				if (otherUserId.isNotBlank()) {
+					FcmWorkerClient.sendChatMessage(
+						targetUserId = otherUserId,
+						senderName = currentUsername,
+						preview = text,
+						chatId = chatId,
+						otherUserId = currentUser.uid
+					)
+				}
+			}
 			.addOnFailureListener { e ->
 				banner = BeloraBannerMessage("Failed: ${e.message}", FeedbackType.Error)
 			}
@@ -742,4 +801,3 @@ private fun cleanupChatAfterRating(db: FirebaseFirestore, chatId: String) {
 			Log.e("ChatActivity", "Failed to cleanup chat after rating", e)
 		}
 }
-

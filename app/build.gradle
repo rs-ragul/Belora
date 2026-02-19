@@ -6,17 +6,19 @@ plugins {
 }
 
 android {
-    namespace 'com.rs.campusconnect'
+    namespace = 'com.rs.campusconnect'
     compileSdk = 36
 
     defaultConfig {
-        applicationId "com.rs.campusconnect"
+        applicationId = "com.rs.campusconnect"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.0.3"
+        versionCode = 7
+        versionName = "2.7.0.4"
+        buildConfigField "String", "FCM_WORKER_URL", "\"https://belora-fcm-worker.rscreations-tech.workers.dev\""
+        buildConfigField "String", "FCM_WORKER_KEY", "\"BELORA_SECRET_12345\""
 
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -34,6 +36,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -65,6 +68,7 @@ dependencies {
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("com.google.firebase:firebase-functions-ktx")
+    implementation("com.google.firebase:firebase-messaging-ktx")
     implementation("com.google.android.gms:play-services-auth:21.2.0")
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")

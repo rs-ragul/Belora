@@ -387,7 +387,7 @@ fun HomeScreen(
 						ActionTile(
 							modifier = Modifier.weight(1f),
 							icon = Icons.Filled.CheckCircle,
-							title = "Flund Items",
+							title = "Found Items",
 							subtitle = "See found reports",
 							onClick = onFoundClick,
 							highlighted = tutorialStep == 2,
@@ -719,6 +719,7 @@ private fun HomeCard(item: HomeItemData, onClick: () -> Unit) {
 				Text(
 					text = item.title,
 					style = MaterialTheme.typography.titleMedium,
+					color = colors.onSurface,
 					maxLines = 1
 				)
 				Text(

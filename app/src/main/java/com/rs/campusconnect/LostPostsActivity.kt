@@ -290,6 +290,7 @@ private fun LostPostCard(
 					Text(
 						text = post.title,
 						style = MaterialTheme.typography.titleLarge,
+						color = colors.onSurface,
 						maxLines = 1,
 						overflow = TextOverflow.Ellipsis
 					)

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -181,12 +183,20 @@ private fun CreatePostScreen(
 	val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
 		if (uri != null) {
 			selectedImageUri = uri
+			existingImageUrl = null
 			try {
 				val bitmap = decodeBitmapFromUri(context, uri)
 				if (bitmap != null) previewBitmap = bitmap
 			} catch (e: Exception) {
 				Log.e("CreatePost", "Preview decode failed", e)
 			}
+		}
+	}
+	val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+		if (bitmap != null) {
+			previewBitmap = bitmap
+			selectedImageUri = null
+			existingImageUrl = null
 		}
 	}
 
@@ -209,7 +219,11 @@ private fun CreatePostScreen(
 			submitState = SubmitState.Loading
 			message = null
 			try {
-				val newImageUrl = selectedImageUri?.let { uploadImageToCloudinary(context, it) }
+				val newImageUrl = when {
+					selectedImageUri != null -> uploadImageToCloudinary(context, selectedImageUri!!)
+					previewBitmap != null -> uploadBitmapToCloudinary(context, previewBitmap!!)
+					else -> null
+				}
 				val finalImageUrl = newImageUrl ?: existingImageUrl.orEmpty()
 				if (isEditing && postId != null) {
 					updatePost(
@@ -250,6 +264,7 @@ private fun CreatePostScreen(
 				.fillMaxSize()
 				.verticalScroll(rememberScrollState())
 				.padding(horizontal = spacing.xl, vertical = spacing.section)
+				.imePadding()
 				.offset(x = offsetX.dp),
 			verticalArrangement = Arrangement.spacedBy(spacing.lg)
 		) {
@@ -336,6 +351,11 @@ private fun CreatePostScreen(
 				previewBitmap = previewBitmap,
 				imageUrl = if (previewBitmap == null) existingImageUrl else null,
 				onPick = { picker.launch("image/*") },
+				onCapture = if (!isLost) {
+					{ cameraLauncher.launch(null) }
+				} else {
+					null
+				},
 				isLost = isLost
 			)
 
@@ -513,6 +533,7 @@ private fun PhotoPickerCard(
 	previewBitmap: android.graphics.Bitmap?,
 	imageUrl: String?,
 	onPick: () -> Unit,
+	onCapture: (() -> Unit)?,
 	isLost: Boolean
 ) {
 	val spacing = LocalSpacing.current
@@ -558,7 +579,21 @@ private fun PhotoPickerCard(
 				}
 			}
 
-			BeloraSecondaryButton(label = "Choose Photo", onClick = onPick)
+			Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+				BeloraSecondaryButton(
+					label = "Choose Photo",
+					onClick = onPick,
+					modifier = Modifier.weight(1f)
+				)
+				if (onCapture != null) {
+					BeloraSecondaryButton(
+						label = "Capture Photo",
+						leadingIcon = { Icon(Icons.Filled.PhotoCamera, contentDescription = null) },
+						onClick = onCapture,
+						modifier = Modifier.weight(1f)
+					)
+				}
+			}
 		}
 	}
 }
@@ -642,6 +677,38 @@ private suspend fun uploadImageToCloudinary(context: android.content.Context, ur
 			val json = JSONObject(bodyString)
 			json.getString("secure_url")
 		}
+	}
+}
+
+private suspend fun uploadBitmapToCloudinary(context: android.content.Context, bitmap: Bitmap): String {
+	if (!hasNetworkConnection(context)) {
+		throw IOException("No internet connection.")
+	}
+	val cloudName = "dmnvh66uo"
+	val uploadPreset = "belora_unsigned"
+	val normalized = scaleBitmapIfNeeded(bitmap, 1600)
+	val stream = ByteArrayOutputStream()
+	normalized.compress(Bitmap.CompressFormat.JPEG, 92, stream)
+	val bytes = stream.toByteArray()
+
+	val requestBody = MultipartBody.Builder()
+		.setType(MultipartBody.FORM)
+		.addFormDataPart("file", "image.jpg", bytes.toRequestBody("image/jpeg".toMediaTypeOrNull()))
+		.addFormDataPart("upload_preset", uploadPreset)
+		.build()
+
+	val request = Request.Builder()
+		.url("https://api.cloudinary.com/v1_1/$cloudName/image/upload")
+		.post(requestBody)
+		.build()
+
+	OkHttpClient().newCall(request).execute().use { response ->
+		val bodyString = response.body?.string().orEmpty()
+		if (!response.isSuccessful) {
+			throw IOException("Upload failed: ${response.code}")
+		}
+		val json = JSONObject(bodyString)
+		return json.getString("secure_url")
 	}
 }
 
